@@ -69,7 +69,7 @@ class AppToolsTests(unittest.TestCase):
         self.assertFalse(self.app.tools_cb.isEnabled())
         self.setup_tools()
         self.assertTrue(self.app.tools_cb.isChecked())
-        self.app.profile = profiles.PROFILES['vision']
+        self.app.profile = profiles.PROFILES['services']
         self.app._update_controls()
         self.assertFalse(self.app.tools_cb.isEnabled())
         self.assertFalse(self.app.tools_cb.isChecked())
@@ -293,7 +293,7 @@ class AppToolsTests(unittest.TestCase):
         # Regression: encode_image() got an unexpected keyword argument 'path'
         from PyQt6.QtGui import QColor, QImage
         from llama_gadget.images import load_image
-        self.app.profile = profiles.PROFILES['vision']
+        self.app.profile = profiles.PROFILES['agent-qwen4']
         jpeg = self.root / 'HTxn11yaEAABpRH.jpeg'
         img = QImage(32, 16, QImage.Format.Format_RGB32)
         img.fill(QColor('red'))
@@ -313,7 +313,7 @@ class AppToolsTests(unittest.TestCase):
         # Regression: drag-drop emitted a pre-encoded dict into the encode path.
         from PyQt6.QtGui import QColor, QImage
         from llama_gadget.images import load_image
-        self.app.profile = profiles.PROFILES['vision']
+        self.app.profile = profiles.PROFILES['agent-qwen4']
 
         img = QImage(32, 16, QImage.Format.Format_RGB32)
         img.fill(QColor('blue'))

@@ -1,0 +1,19 @@
+{
+  "name": "llama-gadget",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PyQt6 desktop gadget for local llama.cpp inference profiles",
+  "scripts": {
+    "start": "./run.sh",
+    "build": ".venv/bin/python -m compileall -q llama_gadget tests",
+    "test": "QT_QPA_PLATFORM=offscreen .venv/bin/python -m pytest tests/ -q",
+    "deploy": "./install.sh --autostart",
+    "deploy:menu": "./install.sh",
+    "deploy:stop": "./install.sh --stop",
+    "app:start": "systemctl --user is-active --quiet llama-gadget-app || systemd-run --user --unit=llama-gadget-app --collect --quiet -p Restart=on-failure -p RestartSec=5 -p WorkingDirectory=\"$PWD\" \"$PWD/run.sh\"; systemctl --user is-active --quiet llama-gadget-app && echo 'llama gadget app started'",
+    "app:stop": "systemctl --user stop llama-gadget-app 2>/dev/null || true; echo 'llama gadget app stopped'",
+    "app:restart": "systemctl --user stop llama-gadget-app 2>/dev/null || true; systemd-run --user --unit=llama-gadget-app --collect --quiet -p Restart=on-failure -p RestartSec=5 -p WorkingDirectory=\"$PWD\" \"$PWD/run.sh\" && echo 'llama gadget app restarted'",
+    "app:status": "systemctl --user status llama-gadget-app --no-pager",
+    "app:logs": "journalctl --user -u llama-gadget-app -f"
+  }
+}

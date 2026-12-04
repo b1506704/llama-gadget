@@ -15,6 +15,10 @@ QT_QPA_PLATFORM=offscreen python -m unittest tests.test_tools -v    # one module
 QT_QPA_PLATFORM=offscreen python -m unittest tests.test_tools.ToolTests.test_read_and_listing  # one test
 python -m compileall -q llama_gadget tests      # syntax check
 ./install.sh [--autostart]                      # desktop menu entry / autostart
+npm run deploy                                  # menu entry + login autostart
+npm run app:start                               # launch now as a transient systemd user app
+npm run app:status / app:logs / app:stop        # manage the running app
+npm run build / npm run test                    # compile check / full test suite
 ```
 
 - Use a Python interpreter with PyQt6 installed (`sudo pacman -S python-pyqt6`, or the repo's `.venv`). Dependencies: PyQt6, `mcp>=2.3.0,<3`, `jsonschema>=4.23,<5`.
@@ -29,7 +33,7 @@ Three threads cooperate: the Qt UI thread (`Gadget` in `app.py`), one `ChatWorke
 
 **Approval bridge.** `ChatWorker._approve()` emits `approval_requested` and blocks on a condition variable; the UI's modal calls `worker.decide(approval_id, bool)`. Each approval gets a unique `call_id:sequence` identity so a late answer can't authorize a different invocation. YOLO mode just auto-approves in the UI. Cancel propagates via `threading.Event` + socket shutdown; `Stop` never undoes completed side effects.
 
-**Profiles → systemd.** `profiles.py` defines four frozen `Profile`s. `services` is a persistent unit (`llama-services.service`, `managed=True`) installed by the companion project; the others run as transient `systemd-run --user` units. Each profile has a `conflicts` tuple: dual-GPU profiles (`agent-27b`, `vision`) park `services`/`agent-gpu0` and restore them when stopped — conflict handling is the caller's job (`Gadget._on_profile`/`toggle_service`). `service.py` provides health (`/health`), context size (`/props`), model info (`/v1/models`), and `nvidia-smi` stats polled by a UI timer.
+**Profiles → systemd.** `profiles.py` defines three frozen `Profile`s. `services` is a persistent unit (`llama-services.service`, `managed=True`) installed by the companion project; the others run as transient `systemd-run --user` units. Each profile has a `conflicts` tuple: the dual-GPU `agent-qwen4` profile parks `services`/`agent-gpu0` and restores `services` when stopped — conflict handling is the caller's job (`Gadget._on_profile`/`toggle_service`). `service.py` provides health (`/health`), context size (`/props`), model info (`/v1/models`), and `nvidia-smi` stats polled by a UI timer.
 
 **Tool routing.** `ToolRegistry` (`tools.py`) = built-in workspace tools; `ToolCatalog` (`tool_catalog.py`) is the frozen per-turn router that wraps it plus MCP tools from an `MCPManager` snapshot. MCP tool names are rewritten to `mcp_<server>_<name>_<sha256-16>`; input schemas must be object schemas with local-only refs and are enforced with jsonschema. Approval policy lives in the catalog: built-ins per `DEFINITIONS`, every MCP call always. `ChatWorker` enforces approval and re-prepares arguments before execution (`prepared=True` refuses if the target changed between approval and execution) — the registry's `execute()` deliberately does not check approval itself.
 

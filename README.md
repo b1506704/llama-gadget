@@ -46,12 +46,23 @@ Switch profiles instantly via the header dropdown:
 ```bash
 sudo pacman -S python-pyqt6   # or: pip install -r requirements.txt
 ./run.sh
-./install.sh [--autostart]    # add application menu entry or start at login
+
+# npm conveniences (no Node dependencies are required):
+npm run start          # run in the foreground
+npm run build          # Python syntax/compile validation
+npm run test           # full offscreen test suite
+npm run deploy         # install menu entry + login autostart
+npm run deploy:menu    # install menu entry only
+npm run deploy:stop    # remove menu/autostart entries
+npm run app:start      # launch now as a transient systemd user app
+npm run app:status     # inspect the running app
+npm run app:logs       # follow app logs
+npm run app:stop       # stop the transient app
 ```
 
 ## Using agent tools & MCP
 
-Select **Agent GPU0** or **Agent 27B**, then check **Enable tools**. Tools start disabled. Built-in workspace tools require selecting **Workspace…**, while MCP tools can be used independently without a local workspace directory.
+Select **Agent GPU0** or **Agent Qwen4**, then check **Enable tools**. Tools start disabled. Built-in workspace tools require selecting **Workspace…**, while MCP tools can be used independently without a local workspace directory.
 
 ### Built-in workspace tools
 - `read_file(path)` and `list_directory(path)` run automatically within the selected workspace. Paths that resolve outside it are rejected, including symlinks.

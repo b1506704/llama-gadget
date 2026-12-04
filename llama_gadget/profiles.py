@@ -5,10 +5,9 @@ All servers come from the "Image Description GGUF" project (llama.cpp build + st
                 Text + image analysis: mmproj runs on CPU so the tier stays inside its VRAM budget.
   agent-gpu0  - Qwen3.5-9B on GPU0 (RTX 5060 Ti), 256K context + --jinja tool calling, :8081.
                 Runs next to `services` (different GPU, different port).
-  agent-27b   - Qwen3.8-27B across both GPUs (deep reasoning agent), 128K context, :8080.
-                Needs both GPUs, so it stops the other profiles while it runs.
-  vision      - Qwen3.8-27B + mmproj across both GPUs (image analysis), :8080.
-                Needs both GPUs, so it stops the other profiles while it runs.
+  agent-qwen4 - Qwen4-35B-A3B across both GPUs, 128K context, vision + --jinja tool calling, :8080.
+                Sparse MoE with SSD-resident n-gram table and built-in MTP; replaces the old
+                dual-GPU Qwen3.8 agent/vision profiles and therefore stops the other profiles.
 Non-systemd profiles run as transient `systemd-run --user` units (survive the app, die on reboot).
 """
 import os
@@ -33,6 +32,12 @@ class Profile:
     conflicts: tuple
     default_prompt: str
     managed: bool = False  # True: persistent unit installed by the other project
+    reasoning_effort: str = "off"
+    temperature: float = 0.7
+    top_p: float | None = None
+    top_k: int | None = None
+    min_p: float | None = None
+    presence_penalty: float | None = None
 
     @property
     def base_url(self):
@@ -41,22 +46,19 @@ class Profile:
 
 PROFILES = {p.key: p for p in (
     Profile("services", "Services · Qwen3.5-9B 128K+vision · GPU1 (always-on)", 8080, "llama-services.service", "GPU1", True,
-            ("vision", "agent-27b"),
+            ("agent-qwen4",),
             "You are a concise, helpful assistant. When images are attached, examine them carefully "
             "(content, objects, layout, visible text) and answer precisely.", managed=True),
     Profile("agent-gpu0", f"Agent · Qwen3.5-9B {AGENT_CTX // 1024}K · GPU0", 8081, "llama-agent-gpu0", "GPU0", False,
-            ("vision", "agent-27b"),
+            ("agent-qwen4",),
             "You are an agentic assistant. Work step by step: plan briefly, use the tools you are given, "
             "verify results, and ask when information is missing."),
-    Profile("agent-27b", "Agent · Qwen3.8-27B 128K · GPU0+1 (deep reasoning)", 8080, "llama-agent-27b", "GPU0+GPU1", False,
-            ("services", "agent-gpu0", "vision"),
+    Profile("agent-qwen4", "Agent · Qwen4-35B-A3B 128K+vision · GPU0+1", 8080, "llama-agent-qwen4", "GPU0+GPU1", True,
+            ("services", "agent-gpu0"),
             "You are an expert agentic reasoning assistant. Work step by step: plan deeply, use the tools you are given, "
-            "verify results, and provide rigorous, well-reasoned solutions."),
-    Profile("vision", "Image analysis · Qwen3.8-27B vision · GPU0+1", 8080, "llama-vision", "GPU0+GPU1", True,
-            ("services", "agent-gpu0", "agent-27b"),
-            "You are an image analysis assistant. Examine the attached image(s) carefully: describe content, "
-            "objects, layout, any visible text (OCR) and notable details, then answer the user's question "
-            "precisely. If no image is attached, ask the user to attach one."),
+            "verify results, and provide rigorous, well-reasoned solutions. When images are attached, examine them "
+            "carefully (content, objects, layout, visible text) and answer precisely.",
+            reasoning_effort="high", temperature=1.0, top_p=0.95, top_k=20, min_p=0.0, presence_penalty=0.0),
 )}
 DEFAULT_PROFILE = "services"
 
@@ -97,12 +99,8 @@ def start(p: Profile):
         r = _run_transient(p, cmd, env={"CUDA_VISIBLE_DEVICES": "0"})
         if r.returncode:
             raise RuntimeError(r.stderr.strip() or "systemd-run failed")
-    elif p.key == "agent-27b":
-        r = _run_transient(p, [PROJECT / "start-server.sh", p.port, "agent"], cwd=PROJECT)
-        if r.returncode:
-            raise RuntimeError(r.stderr.strip() or "systemd-run failed")
-    elif p.key == "vision":
-        r = _run_transient(p, [PROJECT / "start-server.sh", p.port, "vision"], cwd=PROJECT)
+    elif p.key == "agent-qwen4":
+        r = _run_transient(p, [PROJECT / "start-server.sh", p.port, "qwen4"], cwd=PROJECT)
         if r.returncode:
             raise RuntimeError(r.stderr.strip() or "systemd-run failed")
 

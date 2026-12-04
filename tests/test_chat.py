@@ -139,6 +139,30 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(self.tokens, ['Hi'])
         self.assertEqual(self.finals, [{'role': 'assistant', 'content': 'Hi'}])
 
+    def test_generation_options_are_profile_configurable(self):
+        worker = self.worker([[chunk({'content': 'Hi'}), chunk(finish='stop'), '[DONE]']], registry=False,
+                             reasoning_effort='high', temperature=1.0, top_p=0.95, top_k=20,
+                             min_p=0.0, presence_penalty=0.0)
+        worker.run()
+        self.assertEqual(self.errors, [])
+        req = self.server.requests[0]
+        self.assertEqual(req['temperature'], 1.0)
+        self.assertEqual(req['top_p'], 0.95)
+        self.assertEqual(req['top_k'], 20)
+        self.assertEqual(req['min_p'], 0.0)
+        self.assertEqual(req['presence_penalty'], 0.0)
+        self.assertEqual(req['reasoning_effort'], 'high')
+        self.assertEqual(req['reasoning_format'], 'deepseek')
+        self.assertNotIn('chat_template_kwargs', req)
+
+        worker = self.worker([[chunk({'content': 'Hi'}), chunk(finish='stop'), '[DONE]']], registry=False)
+        worker.run()
+        self.assertEqual(self.errors, [])
+        req = self.server.requests[0]
+        self.assertEqual(req['temperature'], 0.7)
+        self.assertEqual(req['chat_template_kwargs'], {'enable_thinking': False})
+        self.assertNotIn('reasoning_effort', req)
+
     def test_cancel_unblocks_silent_stream(self):
         release = threading.Event()
         self.addCleanup(release.set)
