@@ -15,6 +15,10 @@ QT_QPA_PLATFORM=offscreen python -m pytest tests/test_tools.py -q     # one modu
 QT_QPA_PLATFORM=offscreen python -m unittest discover -s tests -v     # unittest also works
 python -m compileall -q llama_gadget tests      # syntax check
 ./install.sh [--autostart]                      # desktop menu entry / autostart
+npm run deploy                                  # menu entry + login autostart
+npm run app:start                               # launch now as a transient systemd user app
+npm run app:status / app:logs / app:stop        # manage the running app
+npm run build / npm run test                    # compile check / full test suite
 ```
 
 - Use a Python interpreter with PyQt6 installed (the repo's `.venv`, or `sudo pacman -S python-pyqt6`). Dependencies: PyQt6, `mcp>=2.3.0,<3`, `jsonschema>=4.23,<5`.
