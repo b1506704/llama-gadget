@@ -21,7 +21,7 @@ def items(*specs):
 SAMPLE = items(('chat.new', 'New chat session', 'Chat', 'Ctrl+N'),
                ('theme.toggle', 'Toggle dark / light theme', 'Theme', 'Ctrl+Shift+D'),
                ('settings.open', 'Open settings', 'Navigation', 'Ctrl+,'),
-               ('model:vision', 'Switch model: Image analysis', 'Models', ''),
+               ('model:agent-qwen4', 'Switch model: Agent Qwen4 vision', 'Models', ''),
                ('tools.panel', 'Toggle tool panel', 'Tools', 'Ctrl+Shift+T'))
 
 
@@ -39,7 +39,7 @@ class MatcherTests(unittest.TestCase):
         self.assertEqual(matcher.match('qqq', SAMPLE), [])
         # Category text is searchable too, and model names are matched.
         self.assertEqual([i.id for i in matcher.match('navigation', SAMPLE)], ['settings.open'])
-        self.assertEqual(matcher.match('image', SAMPLE)[0].id, 'model:vision')
+        self.assertEqual(matcher.match('qwen4', SAMPLE)[0].id, 'model:agent-qwen4')
 
     def test_empty_query_lists_recent_first(self):
         mru = MRUHistoryTracker(limit=3)
@@ -180,15 +180,15 @@ class GadgetPaletteTests(GadgetCase):
         self.assertEqual(app.tabs.currentIndex(), 1)
         self.assertEqual(app.palette_mru.get_recent_items(), ['nav.history'])
 
-        when_modal(lambda d: (QTest.keyClicks(d.search, 'image analysis'), QTest.keyClick(d.search, Qt.Key.Key_Return)))
+        when_modal(lambda d: (QTest.keyClicks(d.search, 'qwen4'), QTest.keyClick(d.search, Qt.Key.Key_Return)))
         with patch.object(app, '_poll'):
             app.open_command_palette()
-        self.assertEqual(app.profile.key, 'vision')
+        self.assertEqual(app.profile.key, 'agent-qwen4')
 
         # Recently used commands are listed first on an empty query.
         when_modal(lambda d: (setattr(self, 'first', d.results[0].id), QTest.keyClick(d.search, Qt.Key.Key_Escape)))
         app.open_command_palette()
-        self.assertEqual(self.first, 'model:vision')
+        self.assertEqual(self.first, 'model:agent-qwen4')
 
 
 if __name__ == '__main__':

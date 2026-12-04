@@ -1240,12 +1240,12 @@ class Gadget(QWidget):
         try:
             if want_stop:
                 profiles.stop(prof)
-                if prof.key in ("vision", "agent-27b") and self.settings.value("parked_services", False, bool):
+                if "services" in prof.conflicts and self.settings.value("parked_services", False, bool):
                     self.settings.setValue("parked_services", False)
                     profiles.start(profiles.PROFILES["services"])
             else:
                 for c in profiles.active_conflicts(prof):
-                    if prof.key in ("vision", "agent-27b") and c.key == "services":
+                    if c.key == "services":
                         self.settings.setValue("parked_services", True)
                     profiles.stop(c)
                 if prof.key == "services":
@@ -1285,7 +1285,7 @@ class Gadget(QWidget):
             self.workspace_btn.setEnabled(getattr(self, "worker", None) is None)
 
         mcp_tools = self.mcp_manager.snapshot() if getattr(self, "mcp_manager", None) else ()
-        eligible = (bool(getattr(self, "workspace", None)) or bool(mcp_tools)) and getattr(self, "profile", None) is not None and self.profile.key in ('agent-gpu0', 'agent-27b')
+        eligible = (bool(getattr(self, "workspace", None)) or bool(mcp_tools)) and getattr(self, "profile", None) is not None and self.profile.key in ('agent-gpu0', 'agent-qwen4')
         if hasattr(self, "tools_cb"):
             self.tools_cb.setEnabled(eligible and getattr(self, "worker", None) is None)
             if not eligible and self.tools_cb.isChecked():
@@ -1551,7 +1551,10 @@ class Gadget(QWidget):
         self.tool_status = ""
 
         payload = self._payload()
-        worker = ChatWorker(payload, base_url=self.current_base_url(), parent=self, registry=registry)
+        worker = ChatWorker(payload, base_url=self.current_base_url(), parent=self, registry=registry,
+                            reasoning_effort=self.profile.reasoning_effort, temperature=self.profile.temperature,
+                            top_p=self.profile.top_p, top_k=self.profile.top_k, min_p=self.profile.min_p,
+                            presence_penalty=self.profile.presence_penalty)
         self.worker = worker
         self._workers.add(worker)
         self._cancel_partial = None
@@ -2012,8 +2015,8 @@ class Gadget(QWidget):
         if not self.profile.vision:
             QMessageBox.information(
                 self, "Vision mode",
-                f"Image analysis is only supported by the 'vision' profile.\n"
-                f"Switch to 'vision' in the header to attach images."
+                f"Image analysis is not supported by the current profile.\n"
+                f"Switch to a vision-capable profile in the header to attach images."
             )
             return
         if isinstance(img, dict):  # already encoded: attached file or drop on the input box

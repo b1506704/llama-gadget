@@ -28,13 +28,20 @@ class ChatWorker(QThread):
     tool_started = pyqtSignal(str, str)
 
     def __init__(self, messages, base_url=BASE_URL, parent=None, registry=None,
-                 max_rounds=16, max_executions=32):
+                 max_rounds=16, max_executions=32, reasoning_effort='off', temperature=0.7,
+                 top_p=None, top_k=None, min_p=None, presence_penalty=None):
         super().__init__(parent)
         self.messages = copy.deepcopy(messages)
         self.base_url = base_url
         self.registry = registry
         self.max_rounds = max_rounds
         self.max_executions = max_executions
+        self.reasoning_effort = reasoning_effort
+        self.temperature = temperature
+        self.top_p = top_p
+        self.top_k = top_k
+        self.min_p = min_p
+        self.presence_penalty = presence_penalty
         self.cancel_event = threading.Event()
         self._condition = threading.Condition()
         self._pending_call = None
@@ -78,8 +85,20 @@ class ChatWorker(QThread):
 
     def _stream(self):
         body = dict(messages=self.messages, stream=True,
-                    stream_options={'include_usage': True}, temperature=0.7,
-                    chat_template_kwargs={'enable_thinking': False})
+                    stream_options={'include_usage': True}, temperature=self.temperature)
+        if self.top_p is not None:
+            body['top_p'] = self.top_p
+        if self.top_k is not None:
+            body['top_k'] = self.top_k
+        if self.min_p is not None:
+            body['min_p'] = self.min_p
+        if self.presence_penalty is not None:
+            body['presence_penalty'] = self.presence_penalty
+        if self.reasoning_effort and self.reasoning_effort != 'off':
+            body['reasoning_effort'] = self.reasoning_effort
+            body['reasoning_format'] = 'deepseek'
+        else:
+            body['chat_template_kwargs'] = {'enable_thinking': False}
         if self.registry:
             body['tools'] = self.registry.schemas()
         url = urlsplit(self.base_url)
