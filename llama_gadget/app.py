@@ -1127,20 +1127,26 @@ class Gadget(QWidget):
     def _poll(self):
         if self._shutting_down:
             return
-        job = self.jobs.submit(self._poll_job, self.current_base_url(), self.profile.unit, not self.n_ctx)
-        job.signals.progress_emitted.connect(self._on_poll_progress)
+        prof, url = self.profile, self.current_base_url()
+        job = self.jobs.submit(self._poll_job, url, prof, not self.n_ctx)
+
+        def on_progress(update):
+            if prof is self.profile and url == self.current_base_url():
+                self._on_poll_progress(update)
+
+        job.signals.progress_emitted.connect(on_progress)
 
     @staticmethod
-    def _poll_job(base_url, unit, need_ctx):
-        st = service.status(base_url, unit)
+    def _poll_job(base_url, prof, need_ctx):
+        st = service.status(base_url, prof.unit, prof.engine)
         yield {"status": st}
         yield {"gpus": service.gpu_stats()}
         if st == "offline":
             yield {"model": None}
             return
         if need_ctx:
-            yield {"ctx": service.n_ctx(base_url)}
-        yield {"model": service.model_info(base_url)}
+            yield {"ctx": service.n_ctx(base_url, prof.engine, prof.basalt_max_ctx)}
+        yield {"model": service.model_info(base_url, prof.engine)}
 
     def _on_poll_progress(self, update):
         handlers = {"status": self._set_status, "gpus": self._set_gpus, "model": self._set_model,
@@ -1240,11 +1246,22 @@ class Gadget(QWidget):
         try:
             if want_stop:
                 profiles.stop(prof)
+                if prof.engine == "basalt" and self.settings.value("parked_gpu0", False, bool):
+                    self.settings.setValue("parked_gpu0", False)
+                    gpu0 = profiles.PROFILES["agent-gpu0"]
+                    if not profiles.active_conflicts(gpu0):
+                        profiles.start(gpu0)
                 if "services" in prof.conflicts and self.settings.value("parked_services", False, bool):
                     self.settings.setValue("parked_services", False)
                     profiles.start(profiles.PROFILES["services"])
             else:
-                for c in profiles.active_conflicts(prof):
+                profiles.check_install(prof)
+                conflicts = profiles.active_conflicts(prof)
+                if prof.engine == "basalt":
+                    self.settings.setValue("parked_gpu0", any(c.key == "agent-gpu0" for c in conflicts))
+                for c in conflicts:
+                    if c.engine == "basalt":
+                        self.settings.setValue("parked_gpu0", False)
                     if c.key == "services":
                         self.settings.setValue("parked_services", True)
                     profiles.stop(c)
@@ -1253,7 +1270,7 @@ class Gadget(QWidget):
                 profiles.start(prof)
         except Exception as e:  # noqa: BLE001
             err = str(e)
-        return service.status(base_url, prof.unit), err
+        return service.status(base_url, prof.unit, prof.engine), err
 
     def _toggle_done(self, prof, status, err, stopping=False):
         self._busy_toggle = False
@@ -1285,7 +1302,7 @@ class Gadget(QWidget):
             self.workspace_btn.setEnabled(getattr(self, "worker", None) is None)
 
         mcp_tools = self.mcp_manager.snapshot() if getattr(self, "mcp_manager", None) else ()
-        eligible = (bool(getattr(self, "workspace", None)) or bool(mcp_tools)) and getattr(self, "profile", None) is not None and self.profile.key in ('agent-gpu0', 'agent-qwen4')
+        eligible = (bool(getattr(self, "workspace", None)) or bool(mcp_tools)) and getattr(self, "profile", None) is not None and self.profile.key in ('agent-gpu0', 'agent-qwen4', 'agent-basalt')
         if hasattr(self, "tools_cb"):
             self.tools_cb.setEnabled(eligible and getattr(self, "worker", None) is None)
             if not eligible and self.tools_cb.isChecked():
@@ -1554,7 +1571,8 @@ class Gadget(QWidget):
         worker = ChatWorker(payload, base_url=self.current_base_url(), parent=self, registry=registry,
                             reasoning_effort=self.profile.reasoning_effort, temperature=self.profile.temperature,
                             top_p=self.profile.top_p, top_k=self.profile.top_k, min_p=self.profile.min_p,
-                            presence_penalty=self.profile.presence_penalty)
+                            presence_penalty=self.profile.presence_penalty, engine=self.profile.engine,
+                            model=self.profile.basalt_alias or None)
         self.worker = worker
         self._workers.add(worker)
         self._cancel_partial = None

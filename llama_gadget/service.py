@@ -1,4 +1,5 @@
-"""Control + health-check for the always-on llama.cpp systemd user unit."""
+"""Control + health-check for local inference profiles."""
+import json
 import subprocess
 import urllib.request
 
@@ -18,18 +19,18 @@ def unit_state(unit=UNIT) -> str:
         return "unknown"
 
 
-def healthy(base_url=BASE_URL) -> bool:
+def healthy(base_url=BASE_URL, engine="llama.cpp") -> bool:
     try:
         with urllib.request.urlopen(base_url + "/health", timeout=1.5) as r:
-            return r.status == 200
+            return r.status == 200 and (engine != "basalt" or json.load(r).get("loaded") is True)
     except Exception:
         return False
 
 
-def status(base_url=BASE_URL, unit=UNIT) -> str:
+def status(base_url=BASE_URL, unit=UNIT, engine="llama.cpp") -> str:
     """One of: online, loading, offline (the unit must be running AND answering /health)."""
     if unit_state(unit) in ("active", "activating"):
-        return "online" if healthy(base_url) else "loading"
+        return "online" if healthy(base_url, engine) else "loading"
     return "offline"
 
 
@@ -41,14 +42,16 @@ def stop():
     return _systemctl("stop", UNIT, timeout=60)
 
 
-def n_ctx(base_url=BASE_URL):
+def n_ctx(base_url=BASE_URL, engine="llama.cpp", fallback=None):
     """Server context window size, or None."""
-    import json
     try:
         with urllib.request.urlopen(base_url + "/props", timeout=2) as r:
-            return json.load(r)["default_generation_settings"]["n_ctx"]
+            value = json.load(r)["default_generation_settings"]["n_ctx"]
+            if engine != "basalt" or (type(value) is int and value > 0):
+                return value
     except Exception:
-        return None
+        pass
+    return fallback if engine == "basalt" else None
 
 
 def gpu_stats():
@@ -64,18 +67,19 @@ def gpu_stats():
         f = [x.strip() for x in line.split(",")]
         if len(f) == 6:
             gpus.append(dict(index=int(f[0]), name=f[1].replace("NVIDIA GeForce ", ""), util=int(f[2]),
-                             used=int(f[3]), total=int(f[4]), temp=int(f[5])))
+                             used=int(f[3]), total=int(f[4]), temp=int(float(f[5]))))
     return gpus
 
 
-def model_info(base_url=BASE_URL):
+def model_info(base_url=BASE_URL, engine="llama.cpp"):
     """(model file name, size string) of the loaded model, or None."""
-    import json
     from pathlib import Path
     try:
         with urllib.request.urlopen(base_url + "/v1/models", timeout=2) as r:
             m = json.load(r)["data"][0]
     except Exception:
+        return None
+    if engine == "basalt" and not m.get("id"):
         return None
     n = (m.get("meta") or {}).get("n_params")
     return Path(m["id"]).name, (f"{n / 1e9:.1f}B params" if n else "")

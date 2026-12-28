@@ -64,6 +64,34 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(len(self.exchanges), 2)
         self.assertEqual([m['tool_call_id'] for m in self.exchanges[0][1:]], ['call_1', 'call_2'])
 
+    def test_basalt_stream_and_approval(self):
+        # v0.11.0 emits the ID and name first, followed by argument-only fragments.
+        worker = self.worker([
+            [chunk(call_delta(name='write_file', arguments='')),
+             chunk(call_delta(id=None, name=None, arguments='{"path":')),
+             chunk(call_delta(id=None, name=None, arguments='"new","content":"ok"}')),
+             chunk(finish='tool_calls'), '[DONE]'],
+            [chunk({'content': 'Done'}), chunk(finish='stop'), '[DONE]'],
+        ], engine='basalt', model='qwen4-uncensored', reasoning_effort='high')
+        worker.approval_requested.connect(lambda cid, *_: worker.decide(cid, True),
+                                          Qt.ConnectionType.DirectConnection)
+        worker.run()
+        self.assertFalse(self.errors)
+        self.assertEqual((self.root / 'new').read_text(), 'ok')
+        self.assertEqual(len(self.server.requests), 2)
+        for body in self.server.requests:
+            self.assertEqual(body['model'], 'qwen4-uncensored')
+            self.assertEqual(body['reasoning_effort'], 'high')
+            self.assertNotIn('reasoning_format', body)
+            self.assertNotIn('chat_template_kwargs', body)
+
+    def test_basalt_off_omits_reasoning_options(self):
+        worker = self.worker([[chunk(finish='stop'), '[DONE]']], engine='basalt')
+        worker.run()
+        self.assertFalse(self.errors)
+        for key in ('reasoning_effort', 'reasoning_format', 'chat_template_kwargs'):
+            self.assertNotIn(key, self.server.requests[0])
+
     def test_approval_and_denial(self):
         for approved in [False, True]:
             with self.subTest(approved=approved):

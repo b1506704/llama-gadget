@@ -1,6 +1,6 @@
 # Llama Gadget
 
-Small PyQt6 desktop gadget and utility for CachyOS to chat with, monitor, and toggle local `llama.cpp` inference profiles across multiple GPUs.
+Small PyQt6 desktop gadget and utility for CachyOS to chat with, monitor, and toggle local `llama.cpp` and Basalt inference profiles across multiple GPUs.
 
 ## Profiles
 
@@ -8,8 +8,24 @@ Switch profiles instantly via the header dropdown:
 
 - **Services (Default, always-on)**: Qwen3.5-9B IQ4_XS pinned to **GPU 1** (RTX 3050), port `8080`, **128K context**, with the Qwen3.5-9B `mmproj-F16` sidecar for **image analysis** (the vision encoder runs on CPU via `--no-mmproj-offload` so the tier stays inside its VRAM budget — a few seconds per image). Supports image file attachment, image drag & drop, and direct clipboard image pasting (`Ctrl+V`). Managed by `systemd --user` (`llama-services.service`).
 - **Agent GPU0 (Fast agentic workflow)**: Qwen3.5-9B IQ4_XS pinned to **GPU 0** (RTX 5060 Ti), port `8081`, **256K context** (native), `--jinja` enabled for tool calling and agentic tasks. Runs alongside the services tier with ~68 tok/s generation.
-- **Agent 27B (Deep reasoning)**: Qwen3.8-27B UD-IQ4_XS text-only dual-GPU layer split across GPU 0 + GPU 1, port `8080`, **128K context**, `--jinja` enabled. Maximum reasoning depth and coding capability (~19 tok/s). Automatically parks the services tier while active and restores it when stopped.
-- **Image Analysis (Vision)**: Qwen3.8-27B UD-IQ4_XS + `mmproj-F16` dual-GPU layer split across GPU 0 + GPU 1, port `8080`, 32K context. Supports image file attachment, image drag & drop, and direct clipboard image pasting (`Ctrl+V`). Automatically parks the services tier while active and restores it when switched away.
+- **Basalt · Qwen4 Uncensored** runs AtomicChat v6 + Repair NVFP4 at 128K with vision and tool calls. It uses Blackwell GPU0 only, on port `8082`. Starting it parks the GPU0 agent if needed. Stopping it restores that agent. GPU1 services stay available.
+- **Agent Qwen4 (optional llama.cpp)** uses the original UD-IQ4_XS GGUF shards and BF16 projector on both GPUs at 128K on port `8080`. It parks services and conflicts with both single-GPU agents. Restore all three files to the companion launcher's model directory to use this profile after removing its weights.
+
+### Install Basalt on Linux x64
+
+Extract the [Basalt v0.11.0 Linux x64 release](https://github.com/jesdga95/basalt/releases/tag/v0.11.0) into `~/Production/basalt` with `bin/basalt` directly underneath. The tested system has a 16 GiB RTX 5060 Ti, 32 GiB RAM, CUDA 13 and cuBLAS 13. Override `BASALT_PROJECT` and `BASALT_MODEL_DIR` in the gadget environment for other paths. Use the pinned [AtomicChat pack](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-Basalt/tree/c060f145b58228bb3b06cb953be2554eac9c9705).
+
+```bash
+cd "${BASALT_PROJECT:-$HOME/Production/basalt}"
+uv sync --frozen
+bin/basalt doctor
+models="${BASALT_MODEL_DIR:-$PWD/models}"
+pack=Qwen4-35B-A3B-Uncensored-v6-Repair-NVFP4.basalt
+hf download AtomicChat/Qwen4-35B-A3B-Uncensored-Basalt "$pack" --revision c060f145b58228bb3b06cb953be2554eac9c9705 --local-dir "$models"
+echo "a94238c84680661965478d5d4e99afe65b00e6076e1c6cdee6f222c277d1d894  $models/$pack" | sha256sum -c -
+```
+
+After the checksum passes, select **Basalt · Qwen4 Uncensored** and click **Start**. The gadget generates `basalt-gadget-agent-basalt.json` and launches the `basalt-agent` user unit. Expect **loading** until `http://127.0.0.1:8082/health` reports `loaded=true`. Inspect failures with `journalctl --user -u basalt-agent`. Repair and vision are bundled. The 11 GiB expert budget leaves room for desktop applications and GPU1 services.
 
 ## Features
 
@@ -88,7 +104,7 @@ MCP call; it does not undo completed side effects. Completed tool exchanges rema
 in history after cancellation or a later model error. Starting a new session or
 opening history waits for the active worker to finish before switching.
 
-The endpoint must support OpenAI-compatible tool calls. Both agent profiles use
+The endpoint must support OpenAI-compatible tool calls. Basalt streams function calls natively. The llama.cpp agents use
 `--jinja`, as required by the [llama.cpp function-calling documentation](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md).
 
 ## Tests

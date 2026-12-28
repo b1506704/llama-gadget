@@ -1,4 +1,4 @@
-"""Streaming completions and approved local tool execution for llama.cpp."""
+"""Streaming completions and approved local tool execution for llama.cpp and Basalt."""
 import copy
 import http.client
 import json
@@ -29,10 +29,12 @@ class ChatWorker(QThread):
 
     def __init__(self, messages, base_url=BASE_URL, parent=None, registry=None,
                  max_rounds=16, max_executions=32, reasoning_effort='off', temperature=0.7,
-                 top_p=None, top_k=None, min_p=None, presence_penalty=None):
+                 top_p=None, top_k=None, min_p=None, presence_penalty=None, engine="llama.cpp", model=None):
         super().__init__(parent)
         self.messages = copy.deepcopy(messages)
         self.base_url = base_url
+        self.engine = engine
+        self.model = model
         self.registry = registry
         self.max_rounds = max_rounds
         self.max_executions = max_executions
@@ -94,10 +96,15 @@ class ChatWorker(QThread):
             body['min_p'] = self.min_p
         if self.presence_penalty is not None:
             body['presence_penalty'] = self.presence_penalty
+        # AB#1780: Basalt v0.11 accepts usage and sampling fields. Route by alias
+        # explicitly and keep llama.cpp's reasoning_format out of Basalt requests.
+        if self.engine == 'basalt' and self.model:
+            body['model'] = self.model
         if self.reasoning_effort and self.reasoning_effort != 'off':
             body['reasoning_effort'] = self.reasoning_effort
-            body['reasoning_format'] = 'deepseek'
-        else:
+            if self.engine != 'basalt':
+                body['reasoning_format'] = 'deepseek'
+        elif self.engine != 'basalt':
             body['chat_template_kwargs'] = {'enable_thinking': False}
         if self.registry:
             body['tools'] = self.registry.schemas()
