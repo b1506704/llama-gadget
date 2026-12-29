@@ -20,13 +20,21 @@ def call_delta(index=0, id='call_1', name='read_file', arguments='{"path":"note.
 
 
 class StreamingServer:
-    def __init__(self, responses):
+    def __init__(self, responses, routes=None):
         self.requests = []
         self.response_started = threading.Event()
         owner = self
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
+            def do_GET(self):
+                if self.path not in (routes or {}):
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(json.dumps(routes[self.path]).encode())
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.requests.append(body)
