@@ -13,6 +13,16 @@ class BasaltTests(TestCase):
     def setUp(self):
         self.profile = profiles.PROFILES['agent-basalt']
 
+    def test_default_preserves_saved_prompt_keys(self):
+        from types import SimpleNamespace
+        from llama_gadget.app import Gadget
+
+        self.assertEqual(profiles.DEFAULT_PROFILE, 'agent-basalt')
+        app = SimpleNamespace(user='test', profile=self.profile)
+        self.assertEqual(Gadget._prompt_key(app), 'test@agent-basalt')
+        app.profile = profiles.PROFILES['services']
+        self.assertEqual(Gadget._prompt_key(app), 'test')
+
     def test_conflicts(self):
         p = self.profile
         self.assertEqual(set(p.conflicts), {'agent-gpu0', 'agent-qwen4'})

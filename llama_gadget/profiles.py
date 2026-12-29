@@ -80,7 +80,7 @@ PROFILES = {p.key: p for p in (
             reasoning_effort="high", temperature=0.7, top_p=0.95, top_k=20, min_p=0.0, presence_penalty=0.0,
             engine="basalt", basalt_model=BASALT_MODEL_DIR / BASALT_PACK, basalt_alias="qwen4-uncensored"),
 )}
-DEFAULT_PROFILE = "services"
+DEFAULT_PROFILE = "agent-basalt"
 
 
 def _sctl(*args, timeout=60):

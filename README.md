@@ -4,9 +4,9 @@ Small PyQt6 desktop gadget and utility for CachyOS to chat with, monitor, and to
 
 ## Profiles
 
-Switch profiles instantly via the header dropdown:
+The gadget selects **Basalt · Qwen4 Uncensored** on first launch and remembers later selections. Selecting a profile does not start the model. Click **Start** to load it.
 
-- **Services (Default, always-on)**: Qwen3.5-9B IQ4_XS pinned to **GPU 1** (RTX 3050), port `8080`, **128K context**, with the Qwen3.5-9B `mmproj-F16` sidecar for **image analysis** (the vision encoder runs on CPU via `--no-mmproj-offload` so the tier stays inside its VRAM budget — a few seconds per image). Supports image file attachment, image drag & drop, and direct clipboard image pasting (`Ctrl+V`). Managed by `systemd --user` (`llama-services.service`).
+- **Services (always-on)**: Qwen3.5-9B IQ4_XS pinned to **GPU 1** (RTX 3050), port `8080`, **128K context**, with the Qwen3.5-9B `mmproj-F16` sidecar for **image analysis** (the vision encoder runs on CPU via `--no-mmproj-offload` so the tier stays inside its VRAM budget — a few seconds per image). Supports image file attachment, image drag & drop, and direct clipboard image pasting (`Ctrl+V`). Managed by `systemd --user` (`llama-services.service`).
 - **Agent GPU0 (Fast agentic workflow)**: Qwen3.5-9B IQ4_XS pinned to **GPU 0** (RTX 5060 Ti), port `8081`, **256K context** (native), `--jinja` enabled for tool calling and agentic tasks. Runs alongside the services tier with ~68 tok/s generation.
 - **Basalt · Qwen4 Uncensored** runs AtomicChat v6 + Repair NVFP4 at 128K with vision and tool calls. It uses Blackwell GPU0 only, on port `8082`. Starting it parks the GPU0 agent if needed. Stopping it restores that agent. GPU1 services stay available.
 - **Agent Qwen4 (optional llama.cpp)** uses the original UD-IQ4_XS GGUF shards and BF16 projector on both GPUs at 128K on port `8080`. It parks services and conflicts with both single-GPU agents. Restore all three files to the companion launcher's model directory to use this profile after removing its weights.

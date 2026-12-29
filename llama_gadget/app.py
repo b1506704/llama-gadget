@@ -2131,8 +2131,8 @@ class Gadget(QWidget):
 
     # ---------------------------------------------------------------- settings
     def _prompt_key(self):
-        """users-table key: plain user name for the default profile, user@profile otherwise."""
-        return self.user if self.profile.key == profiles.DEFAULT_PROFILE else f"{self.user}@{self.profile.key}"
+        """Keep the original services prompt key independent of the startup profile."""
+        return self.user if self.profile.key == "services" else f"{self.user}@{self.profile.key}"
 
     def _load_prompt(self) -> str:
         return self.db.get_prompt(self._prompt_key()) or self.profile.default_prompt
